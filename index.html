@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ja">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NORO Motion States</title>
+    <style>
+        html,body{
+          margin:0;
+          background:#000;
+          overflow:hidden;
+        }
+        canvas{
+          width:100vw;
+          height:100vh;
+          display:block;
+        }
+    </style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<script>
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+    const DPR = Math.min(2, window.devicePixelRatio || 1);
+
+    function resize(){
+      canvas.width = innerWidth * DPR;
+      canvas.height = innerHeight * DPR;
+    }
+    resize();
+    addEventListener("resize", resize);
+
+    // ---- 3 states ----
+    const states = [
+      { amp:0.2, speed:0.4, wobble:0.3, bg:0.2 },   // 01 base
+      { amp:0.5, speed:0.8, wobble:0.7, bg:0.4 },   // 02 Scene03
+      { amp:1.0, speed:1.4, wobble:1.2, bg:0.8 }    // 03 Scene05
+    ];
+
+    let stateIndex = 0;
+    addEventListener("click", ()=> {
+      stateIndex = (stateIndex+1) % states.length;
+    });
+
+    let current = { amp:0.2, speed:0.4, wobble:0.3, bg:0.2 };
+    let start = performance.now();
+
+    function lerp(a,b,t){ return a + (b-a)*t; }
+
+    function draw(now){
+      const t = (now-start)/1000;
+      const w = canvas.width;
+      const h = canvas.height;
+
+      const target = states[stateIndex];
+
+      // ---- smooth interpolation ----
+      current.amp    = lerp(current.amp,    target.amp,    0.05);
+      current.speed  = lerp(current.speed,  target.speed,  0.05);
+      current.wobble = lerp(current.wobble, target.wobble, 0.05);
+      current.bg     = lerp(current.bg,     target.bg,     0.05);
+
+      // ---- background ----
+      const base = 20 + current.bg*100;
+      ctx.fillStyle = `rgb(${base*0.5},${base*0.5},${base*0.5})`;
+      ctx.fillRect(0,0,w,h);
+
+      // ---- continuous horizontal motion ----
+      const centerX = w*0.5 + Math.sin(t*0.6)*80*DPR;
+      const centerY = h*0.55;
+
+      const r = Math.min(w,h)*0.08*(0.8+current.amp);
+      const thickness = (2 + current.amp*6)*DPR;
+
+      // ---- glow ----
+      ctx.save();
+      ctx.globalCompositeOperation="lighter";
+      ctx.globalAlpha = 0.2 + current.amp*0.5;
+      ctx.lineWidth = thickness*2;
+      ctx.strokeStyle="white";
+      ctx.beginPath();
+      ctx.arc(centerX,centerY,r,0,Math.PI*2);
+      ctx.stroke();
+      ctx.restore();
+
+      // ---- living ring ----
+      ctx.lineWidth = thickness;
+      ctx.strokeStyle="rgba(255,255,255,.9)";
+      ctx.beginPath();
+
+      for(let i=0;i<=220;i++){
+        const a = i/220*Math.PI*2;
+        const noise =
+          Math.sin(a*6 + t*3*current.speed) * r*0.04*current.wobble +
+          Math.sin(a*14 - t*2*current.speed) * r*0.02*current.wobble;
+
+        const rr = r + noise;
+
+        const px = centerX + Math.cos(a + t*current.speed)*rr;
+        const py = centerY + Math.sin(a + t*current.speed)*rr;
+
+        if(i===0) ctx.moveTo(px,py);
+        else ctx.lineTo(px,py);
+      }
+
+      ctx.stroke();
+
+      requestAnimationFrame(draw);
+    }
+
+    requestAnimationFrame(draw);
+</script>
+</body>
+</html>
